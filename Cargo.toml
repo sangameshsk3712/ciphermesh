@@ -1,0 +1,29 @@
+[package]
+name = "zkpcp-daemon"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "CipherMesh local daemon with AES-256-GCM vault, PII redaction, permission firewall, hash-chained audit ledger, CRDT sync, and MCP JSON-RPC 2.0 server."
+
+[dependencies]
+axum = "0.7"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+aes-gcm = "0.10"
+rand = "0.8"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+regex = "1"
+thiserror = "1"
+zeroize = { version = "1.8", features = ["derive"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
