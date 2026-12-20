@@ -39,7 +39,11 @@ pub fn compute_embedding(text: &str) -> Vec<f32> {
     for tok in &tokens {
         let w_key = format!("w:{tok}");
         let idx = (fnv1a_hash(&w_key) as usize) % VECTOR_DIM;
-        let sign = if fnv1a_hash(&format!("{w_key}#s")) & 1 == 0 { 1.0 } else { -1.0 };
+        let sign = if fnv1a_hash(&format!("{w_key}#s")) & 1 == 0 {
+            1.0
+        } else {
+            -1.0
+        };
         vec[idx] += sign;
 
         if tok.len() >= 4 {
@@ -48,7 +52,11 @@ pub fn compute_embedding(text: &str) -> Vec<f32> {
                 if let Ok(gram) = std::str::from_utf8(win) {
                     let g_key = format!("g:{gram}");
                     let g_idx = (fnv1a_hash(&g_key) as usize) % VECTOR_DIM;
-                    let g_sign = if fnv1a_hash(&format!("{g_key}#s")) & 1 == 0 { 0.35 } else { -0.35 };
+                    let g_sign = if fnv1a_hash(&format!("{g_key}#s")) & 1 == 0 {
+                        0.35
+                    } else {
+                        -0.35
+                    };
                     vec[g_idx] += g_sign;
                 }
             }
@@ -58,7 +66,11 @@ pub fn compute_embedding(text: &str) -> Vec<f32> {
     for pair in tokens.windows(2) {
         let b_key = format!("b:{}_{}", pair[0], pair[1]);
         let idx = (fnv1a_hash(&b_key) as usize) % VECTOR_DIM;
-        let sign = if fnv1a_hash(&format!("{b_key}#s")) & 1 == 0 { 0.85 } else { -0.85 };
+        let sign = if fnv1a_hash(&format!("{b_key}#s")) & 1 == 0 {
+            0.85
+        } else {
+            -0.85
+        };
         vec[idx] += sign;
     }
 
@@ -79,7 +91,11 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
         nb += b[i] * b[i];
     }
     let denom = na.sqrt() * nb.sqrt();
-    if denom == 0.0 { 0.0 } else { dot / denom }
+    if denom == 0.0 {
+        0.0
+    } else {
+        dot / denom
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -118,7 +134,10 @@ pub fn create_summary(text: &str, max_chars: usize) -> String {
     if collapsed.chars().count() <= max_chars {
         return collapsed;
     }
-    let clipped: String = collapsed.chars().take(max_chars.saturating_sub(3)).collect();
+    let clipped: String = collapsed
+        .chars()
+        .take(max_chars.saturating_sub(3))
+        .collect();
     format!("{}...", clipped.trim_end())
 }
 
@@ -126,7 +145,10 @@ pub fn hybrid_score(query: &str, q_vec: &[f32], haystack: &str, rec_vec: &[f32])
     let vec_sim = cosine_similarity(q_vec, rec_vec);
     let q_tokens: HashSet<String> = tokenize(query).into_iter().collect();
     let lower = haystack.to_ascii_lowercase();
-    let hits = q_tokens.iter().filter(|t| lower.contains(t.as_str())).count();
+    let hits = q_tokens
+        .iter()
+        .filter(|t| lower.contains(t.as_str()))
+        .count();
     let lex = if q_tokens.is_empty() {
         0.0
     } else {

@@ -124,12 +124,18 @@ pub fn run_vector_search_benchmark(node_count: usize, queries: usize) -> VectorS
         let mut row = Vec::with_capacity(VECTOR_DIM);
         let mut norm_sq = 0.0f32;
         for _ in 0..VECTOR_DIM {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             let val = (((state >> 33) as f32) / (u32::MAX as f32)) * 2.0 - 1.0;
             norm_sq += val * val;
             row.push(val);
         }
-        let inv = if norm_sq > 0.0 { 1.0 / norm_sq.sqrt() } else { 1.0 };
+        let inv = if norm_sq > 0.0 {
+            1.0 / norm_sq.sqrt()
+        } else {
+            1.0
+        };
         for v in &mut row {
             *v *= inv;
         }
@@ -155,7 +161,8 @@ pub fn run_vector_search_benchmark(node_count: usize, queries: usize) -> VectorS
     let p50 = percentile(&latencies, 0.50);
     let p95 = percentile(&latencies, 0.95);
     let p99 = percentile(&latencies, 0.99);
-    let approx_ram_mb = (node_count * VECTOR_DIM * std::mem::size_of::<f32>()) as f64 / (1024.0 * 1024.0);
+    let approx_ram_mb =
+        (node_count * VECTOR_DIM * std::mem::size_of::<f32>()) as f64 / (1024.0 * 1024.0);
 
     VectorSearchBenchReport {
         node_count,

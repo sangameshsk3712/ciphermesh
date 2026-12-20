@@ -98,8 +98,8 @@ impl VaultStore {
             let env_str: String = row.get(6)?;
             let emb_str: String = row.get(7)?;
             let tags_str: String = row.get(8)?;
-            let envelope: EncryptedEnvelope = serde_json::from_str(&env_str)
-                .unwrap_or(EncryptedEnvelope {
+            let envelope: EncryptedEnvelope =
+                serde_json::from_str(&env_str).unwrap_or(EncryptedEnvelope {
                     algorithm: "AES-256-GCM".into(),
                     iv: String::new(),
                     ciphertext: String::new(),

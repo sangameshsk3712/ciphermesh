@@ -80,7 +80,10 @@ async fn capture(
     Json(req): Json<CaptureRequest>,
 ) -> Result<Json<CaptureResponse>, (StatusCode, String)> {
     if req.title.trim().is_empty() || req.raw_text.trim().is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "title and raw_text are required".into()));
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "title and raw_text are required".into(),
+        ));
     }
 
     let guard = state.lock().await;
@@ -217,7 +220,9 @@ async fn list_audit(State(state): State<SharedState>) -> Result<Json<Value>, (St
     Ok(Json(json!({ "entries": entries })))
 }
 
-async fn verify_audit(State(state): State<SharedState>) -> Result<Json<Value>, (StatusCode, String)> {
+async fn verify_audit(
+    State(state): State<SharedState>,
+) -> Result<Json<Value>, (StatusCode, String)> {
     let guard = state.lock().await;
     let entries = guard
         .store
@@ -258,7 +263,11 @@ async fn mcp_handler(
         let last = guard.store.list_audit().ok().and_then(|mut v| v.pop());
         let entry = make_audit_entry(
             last.as_ref(),
-            if client_id.is_empty() { "unknown" } else { &client_id },
+            if client_id.is_empty() {
+                "unknown"
+            } else {
+                &client_id
+            },
             "MCP auth check",
             None,
             "BLOCKED",
@@ -444,7 +453,10 @@ async fn mcp_handler(
                 "MCP search_context",
                 filter_cat.map(String::from),
                 decision,
-                &format!("[{rule_id}] Query \"{query}\" returned {} results", results.len()),
+                &format!(
+                    "[{rule_id}] Query \"{query}\" returned {} results",
+                    results.len()
+                ),
             );
             let _ = guard.store.append_audit(&entry);
 
@@ -476,19 +488,13 @@ async fn main() -> Result<(), zkpcp_daemon::error::DaemonError> {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--bench") {
         let report = run_capture_benchmark(500, 0.22);
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report)?
-        );
+        println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(());
     }
 
     if args.iter().any(|a| a == "--search-bench") {
         let report = zkpcp_daemon::bench::run_vector_search_benchmark(100_000, 10);
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report)?
-        );
+        println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(());
     }
 

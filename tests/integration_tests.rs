@@ -16,10 +16,16 @@ fn firewall_fails_closed_for_unknown_clients_and_categories() {
     assert_eq!(policy.check("rogue_agent", "coding"), AccessLevel::Block);
 
     // Unknown category must default to Block even for trusted clients
-    assert_eq!(policy.check("claude_desktop", "secrets"), AccessLevel::Block);
+    assert_eq!(
+        policy.check("claude_desktop", "secrets"),
+        AccessLevel::Block
+    );
 
     // Finance and Medical are blocked by default for cloud assistants
-    assert_eq!(policy.check("claude_desktop", "finance"), AccessLevel::Block);
+    assert_eq!(
+        policy.check("claude_desktop", "finance"),
+        AccessLevel::Block
+    );
     assert_eq!(policy.check("cursor_ide", "medical"), AccessLevel::Block);
 
     // Disabling a client immediately blocks previously allowed categories
@@ -103,8 +109,14 @@ fn aes_gcm_round_trip_and_zeroization() {
     let key2 = MasterKey::generate();
 
     let env = key1.encrypt("private memory context").expect("encrypt ok");
-    assert_eq!(key1.decrypt(&env).expect("decrypt ok"), "private memory context");
-    assert!(key2.decrypt(&env).is_err(), "wrong key must fail GCM tag check");
+    assert_eq!(
+        key1.decrypt(&env).expect("decrypt ok"),
+        "private memory context"
+    );
+    assert!(
+        key2.decrypt(&env).is_err(),
+        "wrong key must fail GCM tag check"
+    );
 
     // Verify zeroize actually wipes raw key material
     let mut sensitive = *key1.as_bytes();

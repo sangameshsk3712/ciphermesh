@@ -40,8 +40,8 @@ impl MasterKey {
     }
 
     pub fn encrypt(&self, plaintext: &str) -> Result<EncryptedEnvelope, String> {
-        let cipher =
-            Aes256Gcm::new_from_slice(&self.bytes).map_err(|e| format!("cipher init failed: {e}"))?;
+        let cipher = Aes256Gcm::new_from_slice(&self.bytes)
+            .map_err(|e| format!("cipher init failed: {e}"))?;
         let mut iv = [0u8; 12];
         rand::thread_rng().fill_bytes(&mut iv);
         let ciphertext = cipher
@@ -57,8 +57,8 @@ impl MasterKey {
     }
 
     pub fn decrypt(&self, env: &EncryptedEnvelope) -> Result<String, String> {
-        let cipher =
-            Aes256Gcm::new_from_slice(&self.bytes).map_err(|e| format!("cipher init failed: {e}"))?;
+        let cipher = Aes256Gcm::new_from_slice(&self.bytes)
+            .map_err(|e| format!("cipher init failed: {e}"))?;
         let iv = B64
             .decode(&env.iv)
             .map_err(|e| format!("invalid iv base64: {e}"))?;
@@ -169,7 +169,10 @@ pub fn verify_audit_chain(entries: &[AuditEntry]) -> AuditVerification {
                 valid: false,
                 checked_count: idx + 1,
                 broken_at_seq: Some(entry.seq),
-                reason: Some(format!("SHA-256 payload mismatch at sequence #{}", entry.seq)),
+                reason: Some(format!(
+                    "SHA-256 payload mismatch at sequence #{}",
+                    entry.seq
+                )),
             };
         }
         expected_prev = entry.hash.clone();
