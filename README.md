@@ -1,7 +1,6 @@
 # CipherMesh Daemon (Rust)
 
-[![Rust CI](https://github.com/sangameshsk3712/ciphermesh/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/sangameshsk3712/ciphermesh/actions/workflows/main.yml)
-
+[![Rust CI](https://github.com/sangameshsk3712/ciphermesh/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/sangameshsk3712/ciphermesh/actions)
 Native Rust implementation of the CipherMesh local privacy & personal context daemon.
 
 ## Included Modules
@@ -27,24 +26,22 @@ cargo test -- --nocapture
 cargo run --release -- --bench
 cargo run --release -- --search-bench
 
-Metric,Measured Value,Notes
-Integration tests,7/7 passed,"0.04s (firewall, auth, crdt, aes_gcm, audit_chain, redaction, drift)"
-Capture throughput,"24,807 caps/sec","p50: 0.028 ms, p95: 0.029 ms, p99: 0.033 ms, 99.4% dedup at 0.22"
-100k-node search,p95: 9.27 ms,"p50: 8.16 ms, ~24.4 MB RAM, meets < 15 ms target"
+## Benchmarks (Windows Release)
 
-Example Authenticated MCP Call
+Measured on `zkpcp-daemon v0.1.0`:
+
+| Metric | Measured Value | Notes |
+| :--- | :--- | :--- |
+| Integration tests | 7/7 passed | `0.04s` (`firewall`, `auth`, `crdt`, `aes_gcm`, `audit_chain`, `redaction`, `drift`) |
+| Capture throughput | 24,807 caps/sec | `p50: 0.028 ms`, `p95: 0.029 ms`, `p99: 0.033 ms`, `99.4%` dedup at `0.22` |
+| 100k-node search | p95: 9.27 ms | `p50: 8.16 ms`, ~24.4 MB RAM, meets `< 15 ms` target |
+
+## Example Authenticated MCP Call
+
+```bash
 # Copy the scoped token printed on daemon startup:
 curl -X POST [http://127.0.0.1:8765/mcp](http://127.0.0.1:8765/mcp) \
   -H 'Content-Type: application/json' \
   -H 'X-MCP-Client-Id: claude_desktop' \
   -H 'Authorization: Bearer cm_claude_desktop_<token>' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_context","arguments":{"query":"tokio deadlock"}}}'
-
-  ### Quick steps in PowerShell
-1. Overwrite `C:\ciphermesh\README.md` with the block above (e.g., open `notepad .\README.md`, press `Ctrl+A`, paste, `Ctrl+S`).
-2. Push it to `main`:
-   ```powershell
-   cd C:\ciphermesh
-   git add README.md
-   git commit -m "docs: update README with CI badge, benchmarks, and MCP example"
-   git push
