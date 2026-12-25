@@ -45,11 +45,25 @@ source_dir="$data_home/ciphermesh/source"
 data_dir="$data_home/ciphermesh"
 binary="$source_dir/target/release/zkpcp-daemon"
 token_file="$config_home/ciphermesh/client_tokens.json"
+source_ref="${CIPHERMESH_SOURCE_REF:-main}"
+
+if [[ "$source_ref" == -* ]] || ! git check-ref-format "refs/ciphermesh/$source_ref"; then
+  echo "Invalid CIPHERMESH_SOURCE_REF: $source_ref" >&2
+  exit 2
+fi
+
 mkdir -p "$data_home" "$config_home/ciphermesh"
 
 if [[ ! -d "$source_dir/.git" ]]; then
   mkdir -p "$source_dir"
-  git clone --depth 1 https://github.com/sangameshsk3712/ciphermesh.git "$source_dir"
+  git clone --depth 1 --branch "$source_ref" https://github.com/sangameshsk3712/ciphermesh.git "$source_dir"
+else
+  if [[ -n "$(git -C "$source_dir" status --porcelain)" ]]; then
+    echo "Source checkout has local modifications: $source_dir" >&2
+    exit 1
+  fi
+  git -C "$source_dir" fetch --depth 1 origin "$source_ref"
+  git -C "$source_dir" checkout --detach FETCH_HEAD
 fi
 
 echo "Building CipherMesh..."

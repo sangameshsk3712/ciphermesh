@@ -60,13 +60,13 @@ Apps / local files / capture source
 Automated installation currently supports macOS and Linux only, with Rust/Cargo, Git, Python 3, and curl installed. Windows users can build the daemon manually using the instructions below; they must configure their MCP client and credential storage themselves.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/feature/local-dashboard-installer/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/feature/local-dashboard-installer/install.sh | CIPHERMESH_SOURCE_REF=feature/local-dashboard-installer bash
 ```
 
 The installer detects existing Claude Desktop and Cursor configuration directories, builds CipherMesh, merges its MCP server entry into the detected client configuration, and starts the local daemon. Claude Desktop uses a bundled stdio-to-HTTP bridge; Cursor connects to the loopback HTTP endpoint. If neither client is installed yet, choose a target explicitly:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/feature/local-dashboard-installer/install.sh | bash -s -- --client claude
+curl -fsSL https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/feature/local-dashboard-installer/install.sh | CIPHERMESH_SOURCE_REF=feature/local-dashboard-installer bash -s -- --client claude
 # or: --client cursor / --client both
 ```
 
@@ -282,6 +282,7 @@ Recorded on the project environment in release mode:
 ## Documentation
 
 - [90-second technical demo](docs/DEMO_SCRIPT.md)
+- [v0.2.0 release checklist](docs/RELEASE_CHECKLIST.md)
 - [Apache License 2.0](LICENSE.txt)
 
 ## Contributing
