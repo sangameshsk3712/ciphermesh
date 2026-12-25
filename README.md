@@ -1,5 +1,9 @@
 # CipherMesh
 
+<p align="center">
+  <img src="assets/ciphermesh-demo.gif" alt="CipherMesh scrubbing Aadhaar, PAN, and API key secrets before an MCP AI tool receives them" width="100%">
+</p>
+
 **A local-first privacy firewall for AI context.**
 
 CipherMesh captures personal context, removes sensitive identifiers before storage, encrypts the remaining text, and exposes retrieval to MCP clients through scoped authentication and category-level permissions.
