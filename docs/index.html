@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CipherMesh — Local-First Privacy Firewall for AI & MCP</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --green: #10b981;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 0 20px;
+    }
+    .container { max-width: 920px; margin: 0 auto; padding: 64px 0 80px; }
+    header { text-align: center; margin-bottom: 56px; }
+    .badge {
+      display: inline-block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 20px;
+    }
+    h1 { font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.15; margin-bottom: 16px; }
+    .subtitle { font-size: 1.15rem; color: var(--muted); max-width: 680px; margin: 0 auto 32px; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    .btn {
+      display: inline-block;
+      padding: 12px 22px;
+      border-radius: 8px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: 0.15s ease;
+    }
+    .btn-primary { background: var(--accent); color: #082f49; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--muted); }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin: 48px 0;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+    }
+    .stat-value { font-size: 1.65rem; font-weight: 700; color: var(--green); }
+    .stat-label { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+    .section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px;
+      margin-bottom: 24px;
+    }
+    .section h2 { font-size: 1.35rem; margin-bottom: 14px; }
+    ul { padding-left: 20px; color: var(--muted); }
+    li { margin-bottom: 8px; }
+    li strong { color: var(--text); }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 48px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="badge">v0.1.1 · Written in Rust · Apache-2.0</div>
+      <h1>CipherMesh</h1>
+      <p class="subtitle">
+        Local-first privacy firewall &amp; encrypted MCP context daemon. Scrubs Aadhaar, PAN, API keys, and sensitive PII before AI tools ever see them.
+      </p>
+      <div class="buttons">
+        <a class="btn btn-primary" href="https://github.com/sangameshsk3712/ciphermesh/releases/download/v0.1.1/ciphermesh-windows-x86_64.exe">Download for Windows (.exe)</a>
+        <a class="btn btn-secondary" href="https://github.com/sangameshsk3712/ciphermesh/releases/download/v0.1.1/ciphermesh-linux-x86_64">Download for Linux</a>
+        <a class="btn btn-secondary" href="https://github.com/sangameshsk3712/ciphermesh">View on GitHub</a>
+      </div>
+    </header>
+
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-value">52,501/s</div>
+        <div class="stat-label">Capture Throughput</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">5.658 ms</div>
+        <div class="stat-label">p95 Search Latency</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">24.4 MB</div>
+        <div class="stat-label">Memory Footprint</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value">Fail-Closed</div>
+        <div class="stat-label">MCP Loopback Firewall</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Why CipherMesh?</h2>
+      <ul>
+        <li><strong>Local PII Redaction:</strong> Blocks Aadhaar, PAN, SSN, Luhn-valid cards, API keys, OTPs, emails, and phone numbers locally.</li>
+        <li><strong>Encrypted Vault:</strong> AES-256-GCM envelopes stored locally in SQLite with tamper-evident audit logging.</li>
+        <li><strong>Drop-in MCP Protection:</strong> JSON-RPC 2.0 server (<code>127.0.0.1:8765</code>) with scoped per-client Bearer tokens.</li>
+      </ul>
+    </div>
+
+    <div class="section">
+      <h2>Coming Soon: CipherMesh Pro</h2>
+      <p style="color: var(--muted); margin-bottom: 16px;">
+        Team-synced policies, visual dashboard, and DPDP / SOC 2 compliance audit exports.
+      </p>
+      <a class="btn btn-secondary" href="https://github.com/sangameshsk3712/ciphermesh/issues/new?title=Pro+Waitlist&body=I'm+interested+in+CipherMesh+Pro">Join the Early Access Waitlist</a>
+    </div>
+
+    <footer>
+      Built by <a href="https://github.com/sangameshsk3712">Sangmesh</a> ·
+      <a href="https://github.com/sangameshsk3712/ciphermesh/releases/tag/v0.1.1">Release Notes (v0.1.1)</a>
+    </footer>
+  </div>
+</body>
+</html>
