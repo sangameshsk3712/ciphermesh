@@ -1,6 +1,6 @@
 [package]
 name = "zkpcp-daemon"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "CipherMesh local daemon with AES-256-GCM vault, PII redaction, permission firewall, hash-chained audit ledger, CRDT sync, and MCP JSON-RPC 2.0 server."

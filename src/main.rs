@@ -496,7 +496,10 @@ async fn mcp_handler(
                 "id": id,
                 "result": {
                     "protocolVersion": "2024-11-05",
-                    "serverInfo": { "name": "ciphermesh-daemon", "version": "0.1.0" },
+                    "serverInfo": {
+                        "name": "ciphermesh-daemon",
+                        "version": env!("CARGO_PKG_VERSION")
+                    },
                     "capabilities": { "tools": { "listChanged": false } }
                 }
             })),

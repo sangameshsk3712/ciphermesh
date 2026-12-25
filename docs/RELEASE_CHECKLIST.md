@@ -63,7 +63,7 @@ Use this checklist in the release pull request. Attach test evidence (OS version
    ```
 
    On macOS, use `shasum -a 256 -c SHA256SUMS` if `sha256sum` is unavailable. Run the downloaded installer only after its `SHA256SUMS` entry verifies. Review `docs/RELEASE_NOTES_v0.2.0.md` in the draft release and publish it in GitHub only after the assets and checksums pass.
-5. After publishing and confirming the release assets, update both README installer examples from the feature-branch raw URL to the immutable tag URL:
+5. After publishing and confirming the release assets, update both README installer examples from the feature-branch raw URL to the immutable tag URL, and update the project landing page's version badge, binary downloads, and release-notes link:
 
    ```text
    https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/v0.2.0/install.sh
