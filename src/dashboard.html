@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>CipherMesh dashboard</title>
+  <style>
+    :root { color-scheme: dark; font: 15px/1.5 system-ui, sans-serif; background: #0b1020; color: #e5e7eb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px 20px; }
+    main { max-width: 1050px; margin: auto; }
+    header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 1.7rem; }
+    h2 { margin: 0 0 12px; font-size: 1rem; }
+    p { color: #9ca3af; margin: 4px 0; }
+    .muted, small { color: #9ca3af; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 14px; }
+    section { background: #111827; border: 1px solid #263247; border-radius: 12px; padding: 18px; margin-bottom: 14px; }
+    .metric { font-size: 2rem; font-weight: 700; color: #67e8f9; }
+    .list { display: grid; gap: 8px; }
+    .row { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #263247; padding: 6px 0; }
+    .row:last-child { border-bottom: 0; }
+    .status { color: #86efac; }
+    .status.bad { color: #fca5a5; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 9px 8px; border-bottom: 1px solid #263247; }
+    th { color: #9ca3af; font-weight: 500; }
+    td:last-child { text-transform: capitalize; }
+    #error { color: #fca5a5; }
+    @media (max-width: 600px) { body { padding: 22px 12px; } header { display: block; } table { font-size: .85rem; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1>CipherMesh</h1><p>Local privacy firewall activity</p></div>
+      <small id="updated">Loading…</small>
+    </header>
+    <p id="error" role="status"></p>
+    <div class="grid">
+      <section><h2>Sensitive data redacted</h2><div class="metric" id="redactions">—</div><p>redactions across captured context</p></section>
+      <section><h2>Audit log</h2><div class="metric status" id="audit">—</div><p id="audit-detail">Checking hash chain…</p></section>
+      <section><h2>Context requests</h2><div class="metric" id="requests">—</div><p>from connected AI clients</p></section>
+    </div>
+    <div class="grid">
+      <section><h2>Detected by type</h2><div class="list" id="types"></div></section>
+      <section><h2>Policy decisions</h2><div class="list" id="policy"></div></section>
+      <section><h2>Clients</h2><div class="list" id="clients"></div></section>
+    </div>
+    <section>
+      <h2>Recent activity</h2>
+      <table><thead><tr><th>Time</th><th>Client</th><th>Category</th><th>Policy</th></tr></thead>
+      <tbody id="activity"></tbody></table>
+    </section>
+  </main>
+  <script>
+    const put = (node, value) => { node.textContent = value; };
+    const addRows = (node, items, emptyText) => {
+      node.replaceChildren();
+      if (!items.length) { const p = document.createElement("p"); p.textContent = emptyText; node.append(p); return; }
+      for (const [label, value] of items) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const name = document.createElement("span");
+        const count = document.createElement("strong");
+        name.textContent = label;
+        count.textContent = value;
+        row.append(name, count);
+        node.append(row);
+      }
+    };
+    async function refresh() {
+      try {
+        const response = await fetch("/api/dashboard", { cache: "no-store" });
+        if (!response.ok) throw new Error(`Dashboard request failed (${response.status})`);
+        const data = await response.json();
+        put(document.querySelector("#error"), "");
+        put(document.querySelector("#redactions"), data.redactions.total);
+        put(document.querySelector("#requests"), data.clients.reduce((sum, client) => sum + client.requests, 0));
+        const audit = document.querySelector("#audit");
+        put(audit, data.audit.valid ? "Healthy" : "Broken");
+        audit.classList.toggle("bad", !data.audit.valid);
+        put(document.querySelector("#audit-detail"), data.audit.valid
+          ? `${data.audit.checked_count} entries verified`
+          : (data.audit.reason || `Chain breaks at entry ${data.audit.broken_at_seq}`));
+        addRows(document.querySelector("#types"), Object.entries(data.redactions.capture_events_by_type), "No detections recorded");
+        addRows(document.querySelector("#policy"), [
+          ["Allowed", data.policy.allowed], ["Summarized", data.policy.summarized], ["Blocked", data.policy.blocked]
+        ], "No policy decisions recorded");
+        addRows(document.querySelector("#clients"), data.clients.map(client => [client.client_id, client.requests]), "No clients have requested context");
+        const body = document.querySelector("#activity");
+        body.replaceChildren();
+        for (const item of data.activity) {
+          const row = document.createElement("tr");
+          for (const value of [
+            new Date(item.timestamp_ms).toLocaleString(),
+            item.client_id,
+            item.category || "—",
+            item.decision.toLowerCase()
+          ]) {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.append(cell);
+          }
+          body.append(row);
+        }
+        put(document.querySelector("#updated"), `Updated ${new Date().toLocaleTimeString()}`);
+      } catch (error) {
+        put(document.querySelector("#error"), error.message);
+      }
+    }
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>

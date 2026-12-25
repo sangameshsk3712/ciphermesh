@@ -6,24 +6,32 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    name: Build (${{ matrix.target }})
-    runs-on: ${{ matrix.os }}
+    name: Build (${{ matrix.asset }})
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            bin: zkpcp-daemon.exe
-            asset: ciphermesh-windows-x86_64.exe
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-            bin: zkpcp-daemon
+            binary: zkpcp-daemon
             asset: ciphermesh-linux-x86_64
-
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            binary: zkpcp-daemon.exe
+            asset: ciphermesh-windows-x86_64.exe
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            binary: zkpcp-daemon
+            asset: ciphermesh-macos-x86_64
+          - os: macos-15
+            target: aarch64-apple-darwin
+            binary: zkpcp-daemon
+            asset: ciphermesh-macos-aarch64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -33,13 +41,45 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Build release binary
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --locked --release --target ${{ matrix.target }}
 
-      - name: Rename binary for release
+      - name: Stage release asset
         shell: bash
-        run: cp target/${{ matrix.target }}/release/${{ matrix.bin }} ${{ matrix.asset }}
+        run: cp target/${{ matrix.target }}/release/${{ matrix.binary }} ${{ matrix.asset }}
 
-      - name: Upload binary to GitHub Release
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish binaries and checksums
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Stage installer files
+        run: cp install.sh client_bridge.py dist/
+
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: sha256sum ciphermesh-* install.sh client_bridge.py > SHA256SUMS
+
+      - name: Upload release assets
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.asset }}
+          files: dist/*
+          draft: true
+          body_path: docs/RELEASE_NOTES_v0.2.0.md

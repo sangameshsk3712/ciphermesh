@@ -1,12 +1,13 @@
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
+    response::Html,
     routing::{get, post},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{net::SocketAddr, sync::Arc};
+use std::{collections::BTreeMap, net::SocketAddr, sync::Arc};
 use tokio::sync::Mutex;
 use zkpcp_daemon::{
     auth::TokenRegistry,
@@ -60,6 +61,169 @@ struct CaptureResponse {
     redactions_stripped: usize,
     triggered_rules: Vec<String>,
     key_fingerprint: String,
+}
+
+#[derive(Debug, Serialize)]
+struct DashboardData {
+    redactions: RedactionSummary,
+    clients: Vec<ClientSummary>,
+    policy: PolicySummary,
+    audit: AuditSummary,
+    activity: Vec<ActivityItem>,
+}
+
+#[derive(Debug, Serialize)]
+struct RedactionSummary {
+    total: usize,
+    capture_events_by_type: BTreeMap<String, usize>,
+}
+
+#[derive(Debug, Serialize)]
+struct ClientSummary {
+    client_id: String,
+    requests: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct PolicySummary {
+    allowed: usize,
+    summarized: usize,
+    blocked: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct AuditSummary {
+    valid: bool,
+    checked_count: usize,
+    broken_at_seq: Option<u64>,
+    reason: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct ActivityItem {
+    timestamp_ms: i64,
+    client_id: String,
+    action: String,
+    category: Option<String>,
+    decision: String,
+}
+
+fn dashboard_data(
+    memories: &[StoredMemory],
+    entries: &[zkpcp_daemon::crypto::AuditEntry],
+) -> DashboardData {
+    let mut capture_events_by_type = BTreeMap::new();
+    let mut client_requests = BTreeMap::new();
+    let mut redactions_from_audit = 0;
+    let mut policy = PolicySummary {
+        allowed: 0,
+        summarized: 0,
+        blocked: 0,
+    };
+    for entry in entries {
+        if matches!(
+            entry.action.as_str(),
+            "Encrypted & indexed capture" | "Skipped redundant capture"
+        ) {
+            if let Some(tags) = entry
+                .details
+                .strip_prefix('[')
+                .and_then(|s| s.split_once(']').map(|v| v.0))
+            {
+                for tag in tags
+                    .split(", ")
+                    .filter_map(|tag| tag.strip_prefix("REDACT-"))
+                {
+                    *capture_events_by_type.entry(tag.to_string()).or_insert(0) += 1;
+                }
+            }
+            if let Some(count) = entry
+                .details
+                .split_once(']')
+                .and_then(|(_, tail)| tail.trim_start().split_once(" PII stripped"))
+                .and_then(|(count, _)| {
+                    count
+                        .rsplit_once(", ")
+                        .map_or(Some(count), |(_, n)| Some(n))
+                })
+                .and_then(|value| value.parse::<usize>().ok())
+            {
+                redactions_from_audit += count;
+            }
+        }
+        if entry.action == "MCP search_context" {
+            *client_requests.entry(entry.actor.clone()).or_insert(0) += 1;
+            match entry.decision.as_str() {
+                "ALLOWED" => policy.allowed += 1,
+                "SUMMARY" => policy.summarized += 1,
+                "BLOCKED" => policy.blocked += 1,
+                _ => {}
+            }
+        }
+    }
+
+    let mut clients: Vec<ClientSummary> = client_requests
+        .into_iter()
+        .map(|(client_id, requests)| ClientSummary {
+            client_id,
+            requests,
+        })
+        .collect();
+    clients.sort_by(|a, b| {
+        b.requests
+            .cmp(&a.requests)
+            .then_with(|| a.client_id.cmp(&b.client_id))
+    });
+
+    let activity = entries
+        .iter()
+        .rev()
+        .take(20)
+        .map(|entry| ActivityItem {
+            timestamp_ms: entry.timestamp_ms,
+            client_id: entry.actor.clone(),
+            action: entry.action.clone(),
+            category: entry.category.clone(),
+            decision: entry.decision.clone(),
+        })
+        .collect();
+    let audit = verify_audit_chain(entries);
+
+    DashboardData {
+        redactions: RedactionSummary {
+            total: redactions_from_audit
+                .max(memories.iter().map(|memory| memory.redaction_count).sum()),
+            capture_events_by_type,
+        },
+        clients,
+        policy,
+        audit: AuditSummary {
+            valid: audit.valid,
+            checked_count: audit.checked_count,
+            broken_at_seq: audit.broken_at_seq,
+            reason: audit.reason,
+        },
+        activity,
+    }
+}
+
+async fn dashboard() -> Html<&'static str> {
+    Html(include_str!("dashboard.html"))
+}
+
+async fn dashboard_api(
+    State(state): State<SharedState>,
+) -> Result<Json<DashboardData>, (StatusCode, String)> {
+    let guard = state.lock().await;
+    let memories = guard
+        .store
+        .list_memories()
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let entries = guard
+        .store
+        .list_audit()
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(dashboard_data(&memories, &entries)))
 }
 
 async fn health(State(state): State<SharedState>) -> Json<Value> {
@@ -116,8 +280,11 @@ async fn capture(
             Some(req.category),
             "INFO",
             &format!(
-                "[DRIFT-SKIP] drift {:.3} < threshold {:.2}",
-                drift.drift_score, guard.drift_threshold
+                "[DRIFT-SKIP, {}] {} PII stripped, drift {:.3} < threshold {:.2}",
+                triggered_rules.join(", "),
+                red.total_redactions,
+                drift.drift_score,
+                guard.drift_threshold
             ),
         );
         let _ = guard.store.append_audit(&entry);
@@ -314,6 +481,14 @@ async fn mcp_handler(
     }
 
     match req.method.as_str() {
+        "ping" => (
+            StatusCode::OK,
+            Json(json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {}
+            })),
+        ),
         "initialize" => (
             StatusCode::OK,
             Json(json!({
@@ -379,7 +554,7 @@ async fn mcp_handler(
                         "MCP search_context",
                         Some(cat.to_string()),
                         "BLOCKED",
-                        &format!("[FW-DENY-CATEGORY:{cat}] Blocked query \"{query}\""),
+                        &format!("[FW-DENY-CATEGORY:{cat}] Blocked search request"),
                     );
                     let _ = guard.store.append_audit(&entry);
                     return (
@@ -454,7 +629,7 @@ async fn mcp_handler(
                 filter_cat.map(String::from),
                 decision,
                 &format!(
-                    "[{rule_id}] Query \"{query}\" returned {} results",
+                    "[{rule_id}] Search request returned {} results",
                     results.len()
                 ),
             );
@@ -504,14 +679,29 @@ async fn main() -> Result<(), zkpcp_daemon::error::DaemonError> {
     let fingerprint = key.fingerprint.clone();
 
     let mut tokens = TokenRegistry::new();
-    let claude_tok = tokens.issue_token("claude_desktop");
-    let cursor_tok = tokens.issue_token("cursor_ide");
-    let ollama_tok = tokens.issue_token("local_ollama");
-
-    println!("Issued ephemeral scoped MCP tokens for this session (store securely):");
-    println!("  claude_desktop: {claude_tok}");
-    println!("  cursor_ide:     {cursor_tok}");
-    println!("  local_ollama:   {ollama_tok}");
+    if let Ok(token_file) = std::env::var("CIPHERMESH_TOKEN_FILE") {
+        let token_json = std::fs::read_to_string(token_file)?;
+        let stored_tokens: BTreeMap<String, String> = serde_json::from_str(&token_json)?;
+        for (client_id, token) in stored_tokens {
+            if token.trim().is_empty() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("empty token configured for {client_id}"),
+                )
+                .into());
+            }
+            tokens.register_token(&client_id, &token);
+        }
+        println!("Loaded persistent scoped client tokens.");
+    } else {
+        let claude_tok = tokens.issue_token("claude_desktop");
+        let cursor_tok = tokens.issue_token("cursor_ide");
+        let ollama_tok = tokens.issue_token("local_ollama");
+        println!("Issued ephemeral scoped MCP tokens for this session (store securely):");
+        println!("  claude_desktop: {claude_tok}");
+        println!("  cursor_ide:     {cursor_tok}");
+        println!("  local_ollama:   {ollama_tok}");
+    }
 
     let state = Arc::new(Mutex::new(AppState {
         key,
@@ -525,6 +715,8 @@ async fn main() -> Result<(), zkpcp_daemon::error::DaemonError> {
     let addr: SocketAddr = "127.0.0.1:8765".parse()?;
 
     let app = Router::new()
+        .route("/", get(dashboard))
+        .route("/api/dashboard", get(dashboard_api))
         .route("/health", get(health))
         .route("/capture", post(capture))
         .route("/firewall", post(update_firewall))
@@ -542,4 +734,70 @@ async fn main() -> Result<(), zkpcp_daemon::error::DaemonError> {
         .await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zkpcp_daemon::crypto::make_audit_entry;
+
+    #[test]
+    fn dashboard_summarizes_redactions_clients_policy_and_audit_without_query_text() {
+        let first = make_audit_entry(
+            None,
+            "Local Indexer",
+            "Encrypted & indexed capture",
+            Some("coding".into()),
+            "INFO",
+            "[REDACT-EMAIL, REDACT-SECRET_KEY] \"work\", 2 PII stripped",
+        );
+        let second = make_audit_entry(
+            Some(&first),
+            "cursor_ide",
+            "MCP search_context",
+            Some("coding".into()),
+            "SUMMARY",
+            "[FW-ALLOW-SUMMARY] Search request returned 1 results",
+        );
+        let third = make_audit_entry(
+            Some(&second),
+            "claude_desktop",
+            "MCP search_context",
+            Some("finance".into()),
+            "BLOCKED",
+            "[FW-DENY-CATEGORY:finance] Blocked search request",
+        );
+        let memories = vec![StoredMemory {
+            id: "mem_test".into(),
+            title: "work".into(),
+            category: "coding".into(),
+            source: "test".into(),
+            app_name: "test".into(),
+            summary: "safe".into(),
+            envelope: zkpcp_daemon::crypto::EncryptedEnvelope {
+                algorithm: "AES-256-GCM".into(),
+                iv: String::new(),
+                ciphertext: String::new(),
+                key_fingerprint: String::new(),
+            },
+            embedding: Vec::new(),
+            tags: Vec::new(),
+            redaction_count: 2,
+            created_at_ms: 0,
+            compressed: false,
+        }];
+
+        let data = dashboard_data(&memories, &[first, second, third]);
+        assert_eq!(data.redactions.total, 2);
+        assert_eq!(data.redactions.capture_events_by_type["EMAIL"], 1);
+        assert_eq!(data.redactions.capture_events_by_type["SECRET_KEY"], 1);
+        assert_eq!(data.clients.len(), 2);
+        assert_eq!(data.policy.summarized, 1);
+        assert_eq!(data.policy.blocked, 1);
+        assert!(data.audit.valid);
+        assert!(data
+            .activity
+            .iter()
+            .all(|item| !item.action.contains("query")));
+    }
 }
