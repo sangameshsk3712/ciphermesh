@@ -55,11 +55,28 @@ Apps / local files / capture source
 
 ## Quick Start
 
+### Install for Claude Desktop or Cursor
+
+Automated installation currently supports macOS and Linux only, with Rust/Cargo, Git, Python 3, and curl installed. Windows users can build the daemon manually using the instructions below; they must configure their MCP client and credential storage themselves.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/main/install.sh | bash
+```
+
+The installer detects existing Claude Desktop and Cursor configuration directories, builds CipherMesh, merges its MCP server entry into the detected client configuration, and starts the local daemon. Claude Desktop uses a bundled stdio-to-HTTP bridge; Cursor connects to the loopback HTTP endpoint. If neither client is installed yet, choose a target explicitly:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/main/install.sh | bash -s -- --client claude
+# or: --client cursor / --client both
+```
+
+Restart the configured AI client and open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) for the local activity dashboard. The installer preserves other MCP server entries and stores client credentials in user-only config files. The daemon and dashboard bind only to loopback.
+
 ### Prerequisites
 
 - Rust 1.70 or newer
 - Cargo
-- Linux, macOS, or Windows
+- Linux, macOS, or Windows for manual builds (the installer supports Linux and macOS)
 
 ### Build and run
 
@@ -70,13 +87,28 @@ cargo build --release
 cargo run --release
 ```
 
-The daemon prints three ephemeral, scoped MCP tokens and starts at:
+Without the installer, the daemon prints three ephemeral, scoped MCP tokens and starts at:
 
 ```text
 http://127.0.0.1:8765
 ```
 
-Use a token only for the matching client ID. Tokens are regenerated after every daemon restart.
+Use a token only for the matching client ID. Tokens are regenerated after every daemon restart unless `CIPHERMESH_TOKEN_FILE` is set to a JSON file mapping client IDs to persistent tokens.
+
+### Local Dashboard
+
+Open **http://127.0.0.1:8765/**. The dashboard summarizes redactions, requesting AI clients, allow/summary/block decisions, recent activity, and audit-log verification status. **It never displays raw context, search queries, or secret values.** Detection types are counted by capture event; total redactions include duplicate captures.
+
+### Persistent client credentials
+
+On macOS and Linux, the installer creates the persistent token map at `~/.config/ciphermesh/client_tokens.json`, or `$XDG_CONFIG_HOME/ciphermesh/client_tokens.json` when `XDG_CONFIG_HOME` is set. It also writes the same bearer token into the selected MCP client's configuration so that client can authenticate:
+
+- Claude Desktop: macOS `~/Library/Application Support/Claude/claude_desktop_config.json`; Linux `~/.config/Claude/claude_desktop_config.json`, or `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json` when set.
+- Cursor: `~/.cursor/mcp.json`.
+
+The installer sets the token directory to mode `700` and the token file and updated client configuration files to mode `600` (owner-only access) on macOS and Linux. It writes files via a temporary file with restrictive permissions before replacing the destination. Credentials are plaintext in these local files, not stored in the OS keychain; processes running as your user can read them. Windows automated installation and ACL setup are not currently supported.
+
+To **revoke** a client, remove its entry from the matching client's `mcpServers` configuration and remove its client ID (`claude_desktop` or `cursor_ide`) from `client_tokens.json`, then restart the daemon; that token will no longer authenticate. To **regenerate** a credential, stop the daemon, remove that client's token-map entry, and rerun `install.sh --client claude` or `--client cursor`; the installer generates a replacement and updates the client's configuration, then starts the daemon with the new token. Restart the AI client to reconnect. Keep the token file and client config private; do not share them or commit them.
 
 ### Environment
 
