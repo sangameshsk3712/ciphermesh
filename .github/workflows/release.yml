@@ -17,11 +17,11 @@ jobs:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            bin: ciphermesh.exe
+            bin: zkpcp-daemon.exe
             asset: ciphermesh-windows-x86_64.exe
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-            bin: ciphermesh
+            bin: zkpcp-daemon
             asset: ciphermesh-linux-x86_64
 
     steps:
