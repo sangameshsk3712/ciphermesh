@@ -60,17 +60,17 @@ Apps / local files / capture source
 Automated installation currently supports macOS and Linux only, with Rust/Cargo, Git, Python 3, and curl installed. Windows users can build the daemon manually using the instructions below; they must configure their MCP client and credential storage themselves.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/feature/local-dashboard-installer/install.sh | CIPHERMESH_SOURCE_REF=feature/local-dashboard-installer bash
+curl -fsSL https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/v0.2.0/install.sh | CIPHERMESH_SOURCE_REF=v0.2.0 bash
 ```
 
 The installer detects existing Claude Desktop and Cursor configuration directories, builds CipherMesh, merges its MCP server entry into the detected client configuration, and starts the local daemon. Claude Desktop uses a bundled stdio-to-HTTP bridge; Cursor connects to the loopback HTTP endpoint. If neither client is installed yet, choose a target explicitly:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/feature/local-dashboard-installer/install.sh | CIPHERMESH_SOURCE_REF=feature/local-dashboard-installer bash -s -- --client claude
+curl -fsSL https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/v0.2.0/install.sh | CIPHERMESH_SOURCE_REF=v0.2.0 bash -s -- --client claude
 # or: --client cursor / --client both
 ```
 
-The branch URL is for early testers. For a public launch, prefer an installer URL pinned to a release tag and verify its published checksum before running it.
+The installer URL and source checkout are pinned to `v0.2.0`. Verify the tagged release's published checksum before running it.
 
 Restart the configured AI client and open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) for the local activity dashboard. The installer preserves other MCP server entries and stores client credentials in user-only config files. The daemon and dashboard bind only to loopback.
 
@@ -256,7 +256,9 @@ The benchmark commands measure the local capture pipeline and a 100,000-node in-
 
 ### Reference run
 
-Recorded on the project environment in release mode:
+Recorded in release mode on Linux 6.12.121-adc.1 (x86_64), AMD EPYC 9V74 80-Core Processor, 2.9 GiB visible RAM, with Rust `rustc 1.100.1 (20ddd0171 2026-11-25)`. The run is local and single-node; benchmark methods, host load, CPU scheduling, and storage conditions can change results.
+
+These numbers cover the local 500-capture pipeline/deduplication workload and a 100,000-node in-memory 64-dimensional vector search with 10 queries. They do not cover multi-host distributed CRDT synchronization, production database scaling, networked MCP clients, or a released hardware-security boundary; those remain local prototype boundaries.
 
 | Workload | Result |
 |---|---|

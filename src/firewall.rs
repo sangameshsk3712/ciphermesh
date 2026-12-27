@@ -75,3 +75,54 @@ impl FirewallPolicy {
             .insert(category.to_string(), level);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{AccessLevel, FirewallPolicy};
+
+    #[test]
+    fn least_privilege_policy_has_expected_allow_summary_and_block_matrix() {
+        let policy = FirewallPolicy::default_least_privilege();
+
+        assert_eq!(policy.check("claude_desktop", "coding"), AccessLevel::Allow);
+        assert_eq!(
+            policy.check("claude_desktop", "research"),
+            AccessLevel::Allow
+        );
+        assert_eq!(
+            policy.check("claude_desktop", "calendar"),
+            AccessLevel::Summary
+        );
+        assert_eq!(
+            policy.check("claude_desktop", "messages"),
+            AccessLevel::Block
+        );
+
+        assert_eq!(policy.check("cursor_ide", "coding"), AccessLevel::Allow);
+        assert_eq!(policy.check("cursor_ide", "research"), AccessLevel::Summary);
+        assert_eq!(policy.check("cursor_ide", "calendar"), AccessLevel::Block);
+        assert_eq!(policy.check("cursor_ide", "messages"), AccessLevel::Block);
+
+        assert_eq!(policy.check("local_ollama", "coding"), AccessLevel::Allow);
+        assert_eq!(policy.check("local_ollama", "research"), AccessLevel::Allow);
+        assert_eq!(policy.check("local_ollama", "calendar"), AccessLevel::Allow);
+        assert_eq!(
+            policy.check("local_ollama", "messages"),
+            AccessLevel::Summary
+        );
+    }
+
+    #[test]
+    fn unknown_or_disabled_clients_and_categories_fail_closed() {
+        let mut policy = FirewallPolicy::default_least_privilege();
+
+        assert_eq!(policy.check("unknown_client", "coding"), AccessLevel::Block);
+        assert_eq!(
+            policy.check("claude_desktop", "unknown_category"),
+            AccessLevel::Block
+        );
+
+        policy.disabled_clients.push("local_ollama".into());
+        assert_eq!(policy.check("local_ollama", "coding"), AccessLevel::Block);
+    }
+}

@@ -45,7 +45,7 @@ source_dir="$data_home/ciphermesh/source"
 data_dir="$data_home/ciphermesh"
 binary="$source_dir/target/release/zkpcp-daemon"
 token_file="$config_home/ciphermesh/client_tokens.json"
-source_ref="${CIPHERMESH_SOURCE_REF:-main}"
+source_ref="${CIPHERMESH_SOURCE_REF:-v0.2.0}"
 
 if [[ "$source_ref" == -* ]] || ! git check-ref-format "refs/ciphermesh/$source_ref"; then
   echo "Invalid CIPHERMESH_SOURCE_REF: $source_ref" >&2

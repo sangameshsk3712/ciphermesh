@@ -62,3 +62,26 @@ impl TokenRegistry {
         constant_time_eq(expected_hex.as_bytes(), provided_hex.as_bytes())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::TokenRegistry;
+
+    #[test]
+    fn bearer_auth_fails_closed_for_missing_mismatched_and_malformed_headers() {
+        let mut registry = TokenRegistry::new();
+        registry.register_token("claude_desktop", "synthetic-claude-token");
+        registry.register_token("cursor_ide", "synthetic-cursor-token");
+        registry.register_token("local_ollama", "synthetic-ollama-token");
+
+        assert!(registry.verify_bearer("claude_desktop", Some("Bearer synthetic-claude-token")));
+        assert!(!registry.verify_bearer("claude_desktop", None));
+        assert!(!registry.verify_bearer("claude_desktop", Some("Bearer synthetic-cursor-token")));
+        assert!(!registry.verify_bearer("claude_desktop", Some("synthetic-claude-token")));
+        assert!(!registry.verify_bearer("claude_desktop", Some("Bearer ")));
+        assert!(!registry.verify_bearer("unknown_client", Some("Bearer synthetic-claude-token")));
+
+        registry.revoke_client("cursor_ide");
+        assert!(!registry.verify_bearer("cursor_ide", Some("Bearer synthetic-cursor-token")));
+    }
+}

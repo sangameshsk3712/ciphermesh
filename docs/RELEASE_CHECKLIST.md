@@ -34,7 +34,7 @@ Use this checklist in the release pull request. Attach test evidence (OS version
 ## Release procedure (manual; do not perform from this PR)
 
 1. Merge the installer/release-checklist branch to `main` only after the pull request is approved and all checks above pass.
-2. Prepare the release on `main`: update `Cargo.toml` and MCP server info to `0.2.0`, review `docs/RELEASE_NOTES_v0.2.0.md`, and verify the final tree. Confirm the installer is invoked with `CIPHERMESH_SOURCE_REF=v0.2.0` so it builds the tagged source revision. Keep both README examples on `https://raw.githubusercontent.com/sangameshsk3712/ciphermesh/feature/local-dashboard-installer/install.sh` with the matching `CIPHERMESH_SOURCE_REF=feature/local-dashboard-installer` until the tag and assets are ready. Commit and push the release-preparation changes to `main`:
+2. Prepare the release on `main`: update `Cargo.toml` and MCP server info to `0.2.0`, review `docs/RELEASE_NOTES_v0.2.0.md`, and verify the final tree. Confirm the installer defaults to `CIPHERMESH_SOURCE_REF=v0.2.0` and that both README examples use the immutable `v0.2.0` raw URL and source ref. Commit and push the release-preparation changes to `main`:
 
    ```bash
    git checkout main
