@@ -1,0 +1,191 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{microtype}
+\begin{document}
+
+\title{CipherMesh: A Local-First Privacy Firewall for AI Context}
+\author{\IEEEauthorblockN{sangamesh}\IEEEauthorblockA{Independent author}\thanks{CipherMesh v0.2.0, source revision c82999d, December 2026.}}
+\maketitle
+\begin{abstract}
+AI assistants benefit from durable personal context, but sending unfiltered notes to tools can expose credentials and personal information. CipherMesh is a local-first Rust prototype that redacts selected identifiers before capture, encrypts the remaining text, and exposes retrieval through a loopback-only Model Context Protocol (MCP) endpoint guarded by per-client bearer tokens and category policy. This paper describes its threat model and architecture, characterizes the exact behavior and limits of its vector-clock/LWW merge routine, and reports release-mode latency measurements from the repository's built-in benchmarks. On the measured host, a 500-iteration synthetic capture pipeline reported p50/p95/p99 latencies of 0.010957/0.012478/0.047271 ms. An exact scan over 100,000 synthetic 64-dimensional vectors, with ten queries, reported 5.275758/6.250469/6.250469 ms. The complete Rust test suite passed (11 unit and integration tests). These are prototype microbenchmarks, not end-to-end service or distributed-sync measurements. The merge code offers useful pairwise conflict-resolution behavior, but its current state representation and tests do not establish general CRDT convergence; a concrete non-commutative metadata case is documented.
+\end{abstract}
+\begin{IEEEkeywords}local-first systems, privacy firewall, AI context, redaction, vector clocks, replicated data types, MCP, microbenchmark\end{IEEEkeywords}
+
+
+\section{Introduction}
+
+AI clients often need access to information from a user's notes, development history, or personal records. The same context can contain account identifiers, credentials, health or financial details, and private communications. A cloud memory service centralizes that data and its retrieval policy outside the user's machine. CipherMesh instead places a local daemon between capture sources and MCP-compatible clients. It aims to reduce accidental disclosure without claiming that pattern-based redaction or local execution makes the host trustworthy.
+
+
+This paper makes three contributions. First, it gives an implementation-grounded threat model for CipherMesh v0.2.0. Second, it specifies the current vector-clock and last-writer-wins (LWW) merge behavior, separates tested pairwise properties from formal convergence claims, and identifies a counterexample to unconditional commutativity. Third, it reports reproducible release-mode capture and vector-search latency measurements and describes their narrow workload boundaries.
+
+
+\noindent The artifact is open source under Apache-2.0 \cite{ref1}. The daemon uses Rust, Axum, SQLite, and the MCP JSON-RPC interface \cite{ref5}. The application currently runs on one host: CRDT routines are library primitives, not an implemented peer-to-peer synchronization protocol.
+
+
+\section{System and Data Flow}
+
+A capture request is validated, passed through a local regular-expression redactor, embedded as a 64-dimensional hashed token/character-gram vector, and compared against stored vectors by cosine distance. Captures considered duplicates are skipped. Otherwise, redacted text is encrypted with AES-256-GCM and stored in SQLite together with searchable metadata. The MCP server exposes a \texttt{search\_context} tool; it authenticates a client, applies category-level policy, then returns full redacted context, a summary, or a block decision.
+
+
+\begin{figure}[!t]\centering\begin{minipage}{0.98\columnwidth}\footnotesize\begin{verbatim}
+capture source
+  -> regex PII/secret redaction
+  -> 64-D local embedding / drift gate
+  -> AES-256-GCM envelope + SQLite
+  -> loopback MCP endpoint
+  -> scoped token + category policy
+  -> allow / summary / block
+\end{verbatim}\end{minipage}\caption{Local capture and retrieval path.}\label{fig:architecture}\end{figure}
+
+Redaction covers selected API-key and password patterns, Luhn-valid payment-card candidates, Aadhaar, PAN, SSN, OTP, email, and phone patterns. It is heuristic: unrecognized formats, context-dependent secrets, and false negatives remain possible. The body is redacted before embedding and encryption, but the title is not redacted; it contributes to the embedding and tags and is stored as plaintext. Summaries are produced locally by whitespace normalization and truncation, rather than by a learned model. The MCP endpoint binds to \texttt{127.0.0.1:8765}; unknown clients, categories, and missing or mismatched bearer credentials fail closed. Client tokens are represented in memory by SHA-256 digests; generated credentials are displayed at startup or loaded from a local token file.
+
+
+Only the redacted body is encrypted in the current schema. SQLite metadata---including title, category, source, application name, summary, tags, and embedding---is not encrypted by the AES envelope. The AES key is generated in memory for each daemon session and is not persisted, so restarting the daemon loses access to prior encrypted payloads unless an external mechanism is introduced. These behaviors are material parts of the design, not implied properties of ``local-first.'' The audit event also includes the plaintext title and selected decision metadata. Hash chaining detects later edits only relative to the retained chain.
+
+
+Capture computes a candidate vector from title plus redacted body, then compares it with existing records before insertion. Similarity-based suppression can discard distinct details when a candidate falls below the configured drift threshold; this is a heuristic, not lossless deduplication. The capture handler serializes access to shared state with a Tokio mutex, simplifying consistency while constraining concurrent request throughput.
+
+
+\section{Threat Model}
+
+\subsection{Assets and adversaries}
+
+Protected assets are the plaintext context submitted for capture, selected identifiers within it, and the ability to retrieve stored context. The primary adversary is an unintended or misconfigured MCP client attempting to retrieve categories it should not see. A secondary adversary is a network peer attempting to reach the local service. CipherMesh's controls are input redaction, authenticated client identity, least-privilege category policy, loopback binding, encrypted payload storage, and an audit hash chain.
+
+
+\subsection{Trust assumptions and security boundaries}
+
+The design trusts the host operating system, the daemon binary, the local user account, and the local filesystem. Any process with sufficient access to the same account may inspect process memory, read configured token files, modify the database, or call the loopback endpoint. Loopback binding is not process isolation. The master key exists in daemon memory and is zeroized on drop, but the implementation does not claim protection from a compromised host, root, memory disclosure, side channels, or malicious local software.
+
+
+AES-GCM authenticates encrypted payloads under the in-memory key \cite{ref2}; it does not encrypt the entire SQLite database. The audit log is hash-chained and can reveal modification or reordering when checked against a trusted chain head. It is not tamper-proof against an attacker able to rewrite the database and recompute the chain. Pattern-based PII removal is best effort, not a guarantee of anonymization, regulatory compliance, or complete secret discovery. Denial of service, malicious capture sources, and confidentiality of plaintext metadata are out of scope.
+
+
+The application is intended to reduce disclosure by cooperating local clients, not to defend against arbitrary code execution as the same user. A bearer token identifies a client label; it is not remote attestation, and a compromised client can use every permission assigned to that label. A local process may bypass the dashboard and read SQLite directly. An audit log stored in the same writable database provides accountability against accidental corruption, not a root of trust against a hostile host.
+
+
+\subsection{Security claims and non-claims}
+
+The implemented policy controls what an authenticated client receives through the MCP search path; it does not stop a local user from accessing the database, nor does it erase all identifying information from embeddings, summaries, or metadata. Because encryption keys are ephemeral, this prototype favors session isolation over durable encrypted backups. Deployments needing persistence, remote clients, stronger local isolation, or recoverability require an explicit key-management and storage design.
+
+
+\section{CRDT Merge Semantics}
+
+Each \texttt{CrdtItem} carries an identifier, content and metadata fields, an \texttt{updated\_at\_ms} timestamp, an \texttt{updated\_by} replica label, a map-valued vector clock, and a Boolean tombstone flag. For clocks \emph{u} and \emph{v}, the implementation computes their component-wise maximum. Clock \emph{u} strictly dominates \emph{v} if every component is at least as large and at least one is larger---the standard partial-order relation for vector clocks \cite{ref3}. A strictly dominating item's content is selected. For concurrent clocks, the item with the larger timestamp wins; ties are broken by lexicographically larger replica label. The chosen item's clock is replaced with the component-wise maximum.
+
+
+For two replicas with distinct keys, the merge copies each present item. For a shared key whose title, note, and deleted flag are equal, it takes the local item and only unions clocks. Otherwise it selects a causally dominating item or applies the timestamp/replica tie-break, and emits a conflict record only in the concurrent branch. Map iteration order may vary, but map equality does not depend on iteration order.
+
+
+\begin{table*}[!t]
+\caption{CURRENT PER-ITEM MERGE DECISION.}
+\label{tab:merge}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\hline
+Input relationship & Selected value & Clock/result behavior \\\hline
+Item only on one side & Present item & Copied without change \\
+Same title, note, deleted & Left/local item & Clock becomes component-wise maximum \\
+Remote clock strictly dominates & Remote item & Clock becomes component-wise maximum \\
+Local clock strictly dominates & Local item & Clock becomes component-wise maximum \\
+Concurrent or equal clocks, differing primary fields & Greater timestamp, then replica ID & Union clock; conflict record emitted \\
+\hline
+\end{tabularx}
+\end{table*}
+
+
+\subsection{What is tested}
+
+The integration test constructs two replicas with concurrent clocks and distinct notes, verifies the same winning note in both merge orders, checks unioned clock components, then merges the result with itself and checks idempotence and no new conflict. This supports a narrow pairwise example. It is not an exhaustive property test, proof of associativity, network protocol validation, or test of all item fields and equal-timestamp cases. A tombstone field exists, but there is no network sync, causal context exchange, persistence integration, or tombstone-compaction protocol in this daemon.
+
+
+\subsection{Convergence limitation}
+
+The current function is not commutative for all representable inputs. Let replicas \emph{A} and \emph{B} hold the same ID, title, note, and deleted flag, but different categories or authors and incomparable clocks. The equal-content branch returns a clone of its first argument. Thus \texttt{merge(A,B)} preserves A's category while \texttt{merge(B,A)} preserves B's category, even though both unions produce the same clock. The concurrent fallback also has no final content-based tie-break when timestamps and replica labels are equal but primary payloads differ.
+
+
+Consequently, convergence under arbitrary merge order is \textbf{not guaranteed} by the v0.2.0 implementation. The implemented procedure is deterministic for many common inputs, and the test demonstrates commutativity and idempotence for its particular fork, but this does not establish a join-semilattice or the associativity, commutativity, and idempotence required for general state-based CRDT convergence \cite{ref4}. The module should be treated as an experimental merge primitive pending a canonical total order for all state fields, explicit event/tombstone semantics, and property-based tests of the algebraic laws.
+
+
+\section{Benchmark Method}
+
+Measurements were taken from revision \texttt{c82999d} with Rust \texttt{1.100.1} on Linux 6.12.121 x86\_64. The host exposed one CPU to the process (reported model AMD EPYC 9V74) and approximately 2.9 GiB of memory. The crate's release profile enables optimization level 3, link-time optimization, one codegen unit, and stripping. Commands were run serially in the same container; host scheduling and load can affect results.
+
+
+The capture command runs 500 iterations over four hard-coded sample strings, using a drift threshold of 0.22. It times redaction, embedding and drift comparison, and encryption where an item is indexed. Its existing vector list is capped at 64 items, and the key is generated outside the measured loop. It does not write SQLite rows or traverse HTTP/MCP handlers. The reported iteration latency therefore describes this microbenchmark path, not user-perceived request latency or a database transaction.
+
+
+The search command constructs 100,000 deterministic synthetic normalized vectors of dimension 64, computes one fixed query embedding, then performs ten exact cosine scans. It records query durations and reports the estimated vector payload size (100,000 $\times$ 64 $\times$ 4 bytes); this excludes vector allocations, allocator metadata, query state, database overhead, and process memory. Percentiles are computed by sorting a small sample and selecting a rounded index; with ten queries, p95 and p99 both equal the maximum observed sample. Neither workload includes concurrent users, remote networking, warm/cold database effects, or synchronization.
+
+
+Both routines use \texttt{std::time::Instant} for operation timings and sort individual duration samples before reporting percentiles. The capture report's aggregate \texttt{total\_ms} covers the loop but excludes key creation, sample initialization, process startup, and JSON serialization. Throughput is iteration count divided by aggregate loop duration. Redaction expressions are cached, so the first sample also includes regex initialization; no warm-up or repeated independent trial is performed. Search-vector generation is outside the per-query timer, excluding synthesis and allocation costs.
+
+
+Reproduction: from the repository root, run \texttt{cargo run --release -- --bench} and \texttt{cargo run --release -- --search-bench}. These are the built-in commands; no external harness was used.
+
+
+\section{Results}
+
+\noindent Table II reports the captured values from one run. Latency values are milliseconds. These are real program outputs, not targets or extrapolations.
+
+
+\begin{table*}[!t]
+\caption{RELEASE-MODE MICROBENCHMARK RESULTS.}
+\label{tab:bench}
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.18in} c c c >{\raggedright\arraybackslash}X}
+\hline
+Workload & p50 & p95 & p99 & Additional measured values \\\hline
+Capture pipeline\newline (500 iterations) & 0.010957 & 0.012478 & 0.047271 & 49,799.7 captures/s; 497 deduplicated (99.4\%); 3 indexed; total 10.040216 ms; threshold 0.22 \\
+Exact vector scan\newline (100k $\times$ 64; 10 queries) & 5.275758 & 6.250469 & 6.250469 & 24.414 MiB vector payload estimate \\
+\hline
+\end{tabularx}
+\end{table*}
+
+
+Mean per-iteration substage timings were 0.010531 ms for redaction and 0.009307 ms for embedding plus drift analysis. Encryption averaged 0.010315 ms per indexed item (three items). These measurements are not additive components of a typical indexed request: most samples were deduplicated and skipped encryption, and timer boundaries and whole-loop aggregate include overhead not represented by stage means. Deduplication counts reflect similarity against the already indexed synthetic samples, not a representative corpus.
+
+
+The high capture deduplication fraction is specific to a 4-entry sample array repeated 500 times and should not be read as a real-world deduplication rate. The low capture p50/p95 values result from operating on in-memory inputs and a bounded vector list; they omit SQLite persistence and network dispatch. In the search benchmark, the small sample means the p95 and p99 are the single largest measured query, not stable tail estimates. The 24.414 MiB figure is data payload only and understates allocated memory.
+
+
+These results answer a narrow engineering question: how quickly do the existing optimized routines process their own fixed workloads on this host? They do not establish comparative superiority over another system, an SLO, or a capacity limit. In particular, 49.8k capture iterations per second is not daemon request throughput: the benchmark omits SQLite I/O, lock contention between clients, JSON parsing, socket handling, and audit writes. Likewise, the exact scan result is not a database query benchmark. Its ten samples are insufficient for reliable tail estimates, and the 64-dimensional vector implementation is a synthetic baseline rather than evidence that the stored SQLite representation can sustain 100,000 records at the same latency.
+
+
+We intentionally retain the per-run precision emitted by the benchmark binary so that values can be matched to the output. This precision should not be interpreted as statistical accuracy. No confidence intervals, repeated process runs, or load isolation were collected. For a production characterization, the next experiment should separate warm-up from measurement, use several independent runs and thousands of requests, report distributions with confidence intervals, and measure end-to-end capture and search under varied database size, concurrent clients, and storage conditions. The current measurements remain useful as a reproducible baseline tied to a source revision and command line.
+
+
+The complete repository test command, \texttt{cargo test -- --nocapture}, passed: 3 library tests, 1 main-target test, and 7 integration tests (11 total; no doc tests). The CRDT result above is limited to the tested example; passing the suite does not resolve the stated non-commutative inputs.
+
+
+Tests also exercise expected firewall decisions and fail-closed handling, bearer-token scoping and revocation, AES-GCM round trips and wrong-key rejection, audit-chain tamper detection, representative redaction, semantic drift behavior, benchmark report shape, and a dashboard response that omits query text. They are functional examples, not fuzzing, a redaction-recall study, a cryptographic review, or performance confidence intervals. Passing the suite is a statement about checked-in cases, not a general security or distributed-correctness proof.
+
+
+\section{Limitations and Future Work}
+
+CipherMesh is a single-node prototype, not a production memory service. The most important correctness step for replication is to define a mergeable state with canonical conflict ordering and prove or property-test commutativity, associativity, and idempotence across all fields and operation histories. Tombstone retention, replica identity, clock growth, crash recovery, and concurrent edits require explicit protocol semantics before a network sync layer is added.
+
+
+Security work includes encrypting or minimizing metadata, designing durable key management and rotation, reviewing token-file permissions across platforms, and evaluating redaction false negatives with representative data. Performance work should use repeated benchmark trials, a larger query sample, end-to-end HTTP/SQLite measurements, database-backed vector search, and recorded CPU scheduling context. The current measurements establish a reproducible baseline only for the included synthetic in-memory workloads.
+
+
+\section{Conclusion}
+
+CipherMesh demonstrates a local privacy-firewall architecture combining heuristic redaction, encrypted context payloads, local embeddings, scoped MCP authentication, and fail-closed category policy. The recorded release microbenchmarks show low latency for the exact in-memory paths measured, and all 11 Rust tests pass. At the same time, neither those tests nor the presence of vector clocks make the current merge routine a generally convergent CRDT: metadata selection and equal tie-breaks leave counterexamples. Treating these boundaries as explicit properties is essential to evaluating this early systems prototype.
+
+
+\begin{thebibliography}{00}
+\bibitem{ref1} sangamesh, ``CipherMesh,'' source code, v0.2.0, rev. c82999d, 2026. [Online]. Available: \url{https://github.com/sangameshsk3712/ciphermesh}
+\bibitem{ref2} National Institute of Standards and Technology, ``Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM) and GMAC,'' NIST SP 800-38D, 2007.
+\bibitem{ref3} C. J. Fidge, ``Timestamps in message-passing systems that preserve the partial ordering,'' in \emph{Proc. 11th Australian Computer Science Conference}, 1988, pp. 56--66; F. Mattern, ``Virtual time and global states of distributed systems,'' in \emph{Parallel and Distributed Algorithms}, 1989, pp. 215--226.
+\bibitem{ref4} M. Shapiro, N. Pregui\c{c}a, C. Baquero, and M. Zawirski, ``A comprehensive study of convergent and commutative replicated data types,'' INRIA, Research Report RR-7506, 2011.
+\bibitem{ref5} Model Context Protocol contributors, ``Model Context Protocol specification,'' 2024-11-05 version. [Online]. Available: \url{https://modelcontextprotocol.io/specification/2024-11-05}
+\end{thebibliography}
+\end{document}
